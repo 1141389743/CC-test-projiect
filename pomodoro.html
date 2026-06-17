@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄时钟</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh; background: #1a1a2e; color: #eee;
+  }
+  .container {
+    text-align: center; padding: 40px;
+    background: #16213e; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    width: 400px;
+  }
+  h1 { font-size: 24px; margin-bottom: 8px; letter-spacing: 2px; }
+  .subtitle { color: #888; font-size: 14px; margin-bottom: 24px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 24px; justify-content: center; }
+  .tab {
+    padding: 8px 20px; border: none; border-radius: 20px; cursor: pointer;
+    font-size: 14px; background: #0f3460; color: #888; transition: all 0.3s;
+  }
+  .tab.active { background: #e94560; color: #fff; }
+  .timer {
+    font-size: 96px; font-weight: 700; font-variant-numeric: tabular-nums;
+    margin: 20px 0; letter-spacing: 4px;
+    color: #e94560; transition: color 0.3s;
+  }
+  .timer.break { color: #4ecca3; }
+  .phase-label {
+    font-size: 16px; color: #888; margin-bottom: 24px; min-height: 24px;
+  }
+  .controls { display: flex; gap: 12px; justify-content: center; }
+  .btn {
+    padding: 12px 32px; border: none; border-radius: 12px; cursor: pointer;
+    font-size: 16px; font-weight: 600; transition: all 0.2s;
+  }
+  .btn-primary { background: #e94560; color: #fff; min-width: 120px; }
+  .btn-primary:hover { background: #d63851; transform: translateY(-1px); }
+  .btn-primary.running { background: #f5a623; }
+  .btn-primary.running:hover { background: #e0961f; }
+  .btn-secondary {
+    background: transparent; color: #888; border: 2px solid #333;
+  }
+  .btn-secondary:hover { border-color: #e94560; color: #eee; }
+  .stats {
+    margin-top: 24px; padding-top: 20px; border-top: 1px solid #1a1a2e;
+    display: flex; justify-content: center; gap: 40px; color: #666; font-size: 14px;
+  }
+  .stats span { display: block; }
+  .stats .num { color: #eee; font-size: 20px; font-weight: 600; margin-top: 4px; }
+  .progress {
+    width: 100%; height: 4px; background: #0f3460; border-radius: 2px;
+    margin-bottom: 8px; overflow: hidden;
+  }
+  .progress-bar {
+    height: 100%; background: #e94560; border-radius: 2px;
+    transition: width 1s linear; width: 100%;
+  }
+  .progress-bar.break { background: #4ecca3; }
+  .settings { margin-top: 16px; }
+  .settings-toggle {
+    background: none; border: none; color: #555; cursor: pointer;
+    font-size: 13px; padding: 8px; transition: color 0.2s;
+  }
+  .settings-toggle:hover { color: #888; }
+  .settings-panel {
+    display: none; margin-top: 12px; padding: 16px; background: #0f3460;
+    border-radius: 12px; gap: 12px; flex-wrap: wrap; justify-content: center;
+  }
+  .settings-panel.open { display: flex; }
+  .setting-item { display: flex; flex-direction: column; gap: 4px; }
+  .setting-item label { font-size: 12px; color: #888; }
+  .setting-item input {
+    width: 80px; padding: 6px 10px; border: 1px solid #333; border-radius: 8px;
+    background: #1a1a2e; color: #eee; font-size: 14px; text-align: center;
+  }
+  .notification {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: #333; color: #eee; padding: 12px 24px; border-radius: 12px;
+    font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  }
+  .notification.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🍅 番茄时钟</h1>
+  <p class="subtitle">专注 25 分钟，效率翻倍</p>
+
+  <div class="tabs">
+    <button class="tab active" data-mode="pomo">专注</button>
+    <button class="tab" data-mode="shortBreak">短休息</button>
+    <button class="tab" data-mode="longBreak">长休息</button>
+  </div>
+
+  <div class="progress">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <div class="timer" id="timerDisplay">25:00</div>
+  <div class="phase-label" id="phaseLabel">准备开始</div>
+
+  <div class="controls">
+    <button class="btn btn-primary" id="mainBtn">开始</button>
+    <button class="btn btn-secondary" id="resetBtn">重置</button>
+  </div>
+
+  <div class="stats">
+    <div>今日完成 <span class="num" id="todayCount">0</span></div>
+    <div>连续 <span class="num" id="streakCount">0</span></div>
+  </div>
+
+  <div class="settings">
+    <button class="settings-toggle" id="settingsToggle">⚙️ 设置</button>
+    <div class="settings-panel" id="settingsPanel">
+      <div class="setting-item">
+        <label>专注 (分钟)</label>
+        <input type="number" id="pomoTime" value="25" min="1" max="120">
+      </div>
+      <div class="setting-item">
+        <label>短休息 (分钟)</label>
+        <input type="number" id="shortBreakTime" value="5" min="1" max="30">
+      </div>
+      <div class="setting-item">
+        <label>长休息 (分钟)</label>
+        <input type="number" id="longBreakTime" value="15" min="1" max="60">
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notification" id="notification"></div>
+
+<script>
+  const MODES = {
+    pomo:       { label: '专注时间', defaultTime: 25, btnClass: '' },
+    shortBreak: { label: '短休息',   defaultTime: 5,  btnClass: 'break' },
+    longBreak:  { label: '长休息',   defaultTime: 15, btnClass: 'break' },
+  };
+
+  let state = {
+    mode: 'pomo',
+    timeLeft: 25 * 60,
+    totalTime: 25 * 60,
+    isRunning: false,
+    interval: null,
+    pomodorosToday: 0,
+    streak: 0,
+    sessionCount: 0,
+  };
+
+  const timerDisplay = document.getElementById('timerDisplay');
+  const phaseLabel = document.getElementById('phaseLabel');
+  const mainBtn = document.getElementById('mainBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const progressBar = document.getElementById('progressBar');
+  const todayCount = document.getElementById('todayCount');
+  const streakCount = document.getElementById('streakCount');
+  const notify = document.getElementById('notification');
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem('pomodoro');
+      if (saved) {
+        const d = JSON.parse(saved);
+        state.pomodorosToday = d.pomodorosToday || 0;
+        state.streak = d.streak || 0;
+        if (d.date !== new Date().toDateString()) {
+          state.pomodorosToday = 0;
+        }
+      }
+    } catch {}
+    updateStats();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem('pomodoro', JSON.stringify({
+        pomodorosToday: state.pomodorosToday,
+        streak: state.streak,
+        date: new Date().toDateString(),
+      }));
+    } catch {}
+  }
+
+  function formatTime(secs) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  function updateDisplay() {
+    timerDisplay.textContent = formatTime(state.timeLeft);
+    const pct = (state.timeLeft / state.totalTime) * 100;
+    progressBar.style.width = pct + '%';
+    timerDisplay.className = 'timer' + (state.mode !== 'pomo' ? ' break' : '');
+    progressBar.className = 'progress-bar' + (state.mode !== 'pomo' ? ' break' : '');
+  }
+
+  function updateStats() {
+    todayCount.textContent = state.pomodorosToday;
+    streakCount.textContent = state.streak;
+  }
+
+  function getTimeForMode(mode) {
+    const elId = { pomo: 'pomoTime', shortBreak: 'shortBreakTime', longBreak: 'longBreakTime' }[mode];
+    const el = document.getElementById(elId);
+    return (parseInt(el.value) || MODES[mode].defaultTime) * 60;
+  }
+
+  function switchMode(mode) {
+    if (state.isRunning) stopTimer();
+    state.mode = mode;
+    state.totalTime = getTimeForMode(mode);
+    state.timeLeft = state.totalTime;
+    phaseLabel.textContent = MODES[mode].label;
+    updateDisplay();
+
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  }
+
+  function tick() {
+    state.timeLeft--;
+    updateDisplay();
+
+    if (state.timeLeft <= 0) {
+      stopTimer();
+      notifyUser();
+      if (state.mode === 'pomo') {
+        state.pomodorosToday++;
+        state.sessionCount++;
+        saveState();
+        updateStats();
+        const lb = getTimeForMode('longBreak') / 60;
+        const sb = getTimeForMode('shortBreak') / 60;
+        if (state.sessionCount % 4 === 0) {
+          switchMode('longBreak');
+        } else {
+          switchMode('shortBreak');
+        }
+      } else {
+        switchMode('pomo');
+      }
+      startTimer();
+    }
+  }
+
+  function startTimer() {
+    if (state.isRunning) return;
+    state.isRunning = true;
+    state.interval = setInterval(tick, 1000);
+    mainBtn.textContent = '暂停';
+    mainBtn.classList.add('running');
+  }
+
+  function stopTimer() {
+    state.isRunning = false;
+    clearInterval(state.interval);
+    state.interval = null;
+    mainBtn.textContent = '继续';
+    mainBtn.classList.remove('running');
+  }
+
+  function resetTimer() {
+    if (state.isRunning) stopTimer();
+    state.totalTime = getTimeForMode(state.mode);
+    state.timeLeft = state.totalTime;
+    mainBtn.textContent = '开始';
+    updateDisplay();
+  }
+
+  function notifyUser() {
+    const msg = state.mode === 'pomo' ? '🍅 专注时间到！休息一下吧' : '⏰ 休息结束，继续专注！';
+    notify.textContent = msg;
+    notify.classList.add('show');
+    setTimeout(() => notify.classList.remove('show'), 4000);
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      new Notification('番茄时钟', { body: msg });
+    }
+  }
+
+  function toggleTimer() {
+    if (state.timeLeft <= 0) {
+      resetTimer();
+    }
+    if (state.isRunning) {
+      stopTimer();
+    } else {
+      startTimer();
+    }
+  }
+
+  // Tab click
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchMode(tab.dataset.mode));
+  });
+
+  // Main button
+  mainBtn.addEventListener('click', toggleTimer);
+
+  // Reset button
+  resetBtn.addEventListener('click', resetTimer);
+
+  // Settings
+  document.getElementById('settingsToggle').addEventListener('click', () => {
+    document.getElementById('settingsPanel').classList.toggle('open');
+  });
+
+  // Save settings on change
+  document.querySelectorAll('.settings-panel input').forEach(input => {
+    input.addEventListener('change', () => {
+      if (!state.isRunning) {
+        state.totalTime = getTimeForMode(state.mode);
+        state.timeLeft = state.totalTime;
+        updateDisplay();
+      }
+    });
+  });
+
+  // Request notification permission
+  if ('Notification' in window && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+
+  loadState();
+  updateDisplay();
+  phaseLabel.textContent = MODES.pomo.label;
+</script>
+</body>
+</html>
